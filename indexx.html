@@ -1,0 +1,1756 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>超級市場收水果・統計小達人</title>
+  <style>
+    /* =====================================================================
+       色彩主題系統：預設護眼啞黑高對比，可切換明亮超市高對比淺色
+       ===================================================================== */
+    :root {
+      --bg: #0A0F12;
+      --surface: #121A1F;
+      --surface-elev: #1A252C;
+      --text: #FFFFFF;
+      --text-muted: #A9BAC4;
+      --border: #2C3D47;
+
+      /* 超市貨品高對比專屬色 */
+      --apple-main: #FF3B4E;
+      --apple-dark: #A60018;
+      --apple-leaf: #2EE86C;
+      --melon-main: #00D166;
+      --melon-stripe: #005A2B;
+      --gold: #FFD54F;
+      --ok: #00E676;
+      --ok-ink: #07140D;
+
+      /* 極簡木箱／貨架底部線條 */
+      --crate-bg: #171310;
+      --crate-border: #6B4E32;
+      --crate-slot: #0E0B09;
+      --awning-tint: rgba(255, 255, 255, 0.03);
+
+      --ring-track: rgba(255, 255, 255, 0.18);
+      --ring-fill: #00E676;
+      --shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+    }
+
+    body.light-theme {
+      --bg: #FFFBF0;
+      --surface: #FFFFFF;
+      --surface-elev: #F5EFE0;
+      --text: #141A1F;
+      --text-muted: #4A5963;
+      --border: #141A1F;
+
+      --gold: #D97706;
+      --ok: #00C853;
+      --ok-ink: #061C0D;
+
+      --crate-bg: #F1E3C8;
+      --crate-border: #7C5229;
+      --crate-slot: #FFFDF7;
+      --awning-tint: rgba(124, 82, 41, 0.06);
+
+      --ring-track: rgba(20, 26, 31, 0.15);
+      --ring-fill: #00B248;
+      --shadow: 0 14px 36px rgba(20, 26, 31, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", "Heiti TC", system-ui, -apple-system, sans-serif;
+    }
+
+    /* 慶祝彩帶畫布（只在「執好曬啦」時啟動） */
+    #celebrationCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    /* 極淡超市棚頂暗示線（保持上半部極度乾淨） */
+    .subtle-awning {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 8px;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--awning-tint) 0px,
+        var(--awning-tint) 48px,
+        transparent 48px,
+        transparent 96px
+      );
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* 右上角極小低調控制鈕（語音重播 + 設定） */
+    .corner-controls {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 80;
+    }
+
+    .corner-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 1.2rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0.45;
+      transition: opacity 0.2s ease, transform 0.15s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .corner-btn:hover,
+    .corner-btn:focus-visible {
+      opacity: 1;
+      color: var(--text);
+      border-color: var(--text);
+      transform: scale(1.06);
+      outline: none;
+    }
+
+    /* 主容器：100dvh 零捲軸 */
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 2;
+      overflow: hidden;
+    }
+
+    /* 上半部主舞台（佔約 74% 空間，極致純淨） */
+    .main-stage {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 16px;
+      min-height: 0;
+    }
+
+    /* 底部極簡木箱貨架進度條 */
+    .bottom-shelf {
+      width: 100%;
+      min-height: 92px;
+      padding: 10px 20px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(180deg, transparent 0%, rgba(107, 78, 50, 0.14) 100%);
+      border-top: 3px solid var(--crate-border);
+      flex-shrink: 0;
+    }
+
+    .bottom-shelf.hidden {
+      display: none;
+    }
+
+    .crate-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(6px, 1.4vw, 14px);
+      padding: 8px 18px;
+      background: var(--crate-bg);
+      border: 3px solid var(--crate-border);
+      border-radius: 18px;
+      max-width: 94vw;
+      flex-wrap: nowrap;
+      overflow: hidden;
+    }
+
+    .crate-slot {
+      width: clamp(28px, 4.6vw, 48px);
+      height: clamp(28px, 4.6vw, 48px);
+      border-radius: 12px;
+      background: var(--crate-slot);
+      border: 2px solid var(--crate-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.25s ease, border-color 0.25s ease;
+      flex-shrink: 0;
+    }
+
+    .crate-slot.filled {
+      border-color: var(--ok);
+      animation: slotPop 0.3s ease-out;
+    }
+
+    .crate-slot.next-hint {
+      border-style: dashed;
+      border-color: var(--text-muted);
+    }
+
+    @keyframes slotPop {
+      0% { transform: scale(0.6); }
+      70% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    .shelf-counter {
+      font-size: clamp(1.05rem, 2.2vw, 1.4rem);
+      font-weight: 800;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    /* =====================================================================
+       開始畫面（極簡乾淨：只有一個巨型「開始」發光按鈕）
+       ===================================================================== */
+    .start-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+    }
+
+    .start-title {
+      margin: 0;
+      font-size: clamp(1.8rem, 4.2vw, 3rem);
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-align: center;
+      opacity: 0.92;
+    }
+
+    .giant-action-btn {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      min-width: clamp(240px, 42vw, 400px);
+      min-height: clamp(140px, 24vh, 210px);
+      padding: 24px 48px;
+      border-radius: 36px;
+      border: 7px solid var(--ok);
+      background: var(--ok);
+      color: var(--ok-ink);
+      font-size: clamp(2.4rem, 5.4vw, 3.8rem);
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      animation: softPulseGreen 2.4s ease-in-out infinite;
+      transition: transform 0.15s ease;
+      overflow: hidden;
+    }
+
+    .giant-action-btn:hover { transform: scale(1.03); }
+    .giant-action-btn:active { transform: scale(0.96); }
+
+    @keyframes softPulseGreen {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(0, 230, 118, 0.45), var(--shadow); }
+      50% { box-shadow: 0 0 0 18px rgba(0, 230, 118, 0.12), var(--shadow); }
+    }
+
+    /* =====================================================================
+       單一巨大水果互動目標 + 圓形眼動儀注視進度環
+       ===================================================================== */
+    .fruit-target {
+      position: relative;
+      width: clamp(240px, 48vmin, 420px);
+      height: clamp(240px, 48vmin, 420px);
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      outline: none;
+      touch-action: manipulation;
+    }
+
+    /* 柔和外發光光暈 */
+    .fruit-halo {
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: haloBreathe 2.6s ease-in-out infinite;
+    }
+
+    .fruit-halo.apple {
+      border: 4px solid rgba(255, 59, 78, 0.45);
+      box-shadow: 0 0 42px rgba(255, 59, 78, 0.22);
+    }
+
+    .fruit-halo.watermelon {
+      border: 4px solid rgba(0, 209, 102, 0.45);
+      box-shadow: 0 0 42px rgba(0, 209, 102, 0.22);
+    }
+
+    @keyframes haloBreathe {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.055); opacity: 0.45; }
+    }
+
+    /* SVG 眼動儀圓形注視進度環 */
+    .dwell-ring-svg {
+      position: absolute;
+      inset: -18px;
+      width: calc(100% + 36px);
+      height: calc(100% + 36px);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.1s ease;
+      z-index: 6;
+    }
+
+    .fruit-target.dwelling .dwell-ring-svg,
+    .btn-dwell-host.dwelling .btn-dwell-svg {
+      opacity: 1;
+    }
+
+    .dwell-ring-bg {
+      fill: none;
+      stroke: var(--ring-track);
+      stroke-width: 12;
+    }
+
+    .dwell-ring-fg {
+      fill: none;
+      stroke: var(--ring-fill);
+      stroke-width: 14;
+      stroke-linecap: round;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* 水果本體動畫 */
+    .fruit-sprite {
+      width: 84%;
+      height: 84%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: fruitBob 3.2s ease-in-out infinite;
+      transition: transform 0.2s ease;
+    }
+
+    .fruit-target:hover .fruit-sprite {
+      transform: scale(1.04);
+    }
+
+    @keyframes fruitBob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    .fruit-sprite.entering {
+      animation: fruitPopIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes fruitPopIn {
+      0% { transform: scale(0.4); opacity: 0; }
+      75% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .fruit-sprite.packing {
+      animation: fruitPackDown 0.44s cubic-bezier(0.4, 0, 0.85, 0.35) forwards;
+    }
+
+    @keyframes fruitPackDown {
+      0% { transform: scale(1) translateY(0); opacity: 1; }
+      35% { transform: scale(1.16) translateY(-16px); opacity: 1; }
+      100% { transform: scale(0.18) translateY(52vh); opacity: 0.1; }
+    }
+
+    .optional-fruit-label {
+      margin-top: 18px;
+      font-size: clamp(1.8rem, 3.8vw, 2.8rem);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+    }
+
+    /* 拍掣模式底部大按掣條 */
+    .switch-bar-btn {
+      width: min(560px, 88vw);
+      height: 62px;
+      border-radius: 999px;
+      border: 4px solid var(--ok);
+      background: var(--surface-elev);
+      color: var(--ok);
+      font-size: 1.45rem;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      margin-top: 4px;
+    }
+    .switch-bar-btn.show { display: inline-flex; }
+
+    /* =====================================================================
+       慶祝畫面（「執好曬啦！好叻啊呀！」）
+       ===================================================================== */
+    .celebrate-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      text-align: center;
+      animation: fruitPopIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .celebrate-icon {
+      font-size: clamp(5rem, 15vmin, 9.5rem);
+      filter: drop-shadow(0 0 28px rgba(255, 213, 79, 0.65));
+      animation: crownBob 1.6s ease-in-out infinite;
+    }
+
+    .celebrate-text {
+      font-size: clamp(2.2rem, 5.5vw, 4rem);
+      font-weight: 900;
+      color: var(--gold);
+      letter-spacing: 0.06em;
+    }
+
+    @keyframes crownBob {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-10px) scale(1.06); }
+    }
+
+    /* =====================================================================
+       第三階段：蘋果 (5) vs 西瓜 (10) 比較統計圖
+       ===================================================================== */
+    .chart-stage {
+      width: 100%;
+      max-width: 960px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 8px 16px;
+    }
+
+    .chart-card {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      max-height: 66vh;
+      min-height: 280px;
+      background: var(--surface);
+      border: 4px solid var(--border);
+      border-radius: 32px;
+      padding: 46px 36px 18px;
+      display: flex;
+      align-items: stretch;
+      gap: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .chart-y-axis {
+      width: 40px;
+      display: flex;
+      flex-direction: column-reverse;
+      justify-content: space-between;
+      padding-bottom: 72px;
+      font-size: clamp(1rem, 2vw, 1.35rem);
+      font-weight: 900;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .chart-plot {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: stretch;
+      justify-content: space-around;
+      gap: clamp(28px, 8vw, 110px);
+    }
+
+    /* 5 級水平參考虛線 */
+    .level-5-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(72px + (100% - 72px) * 0.5);
+      border-top: 3px dashed rgba(255, 255, 255, 0.32);
+      pointer-events: none;
+      z-index: 1;
+    }
+    body.light-theme .level-5-line {
+      border-top-color: rgba(20, 26, 31, 0.28);
+    }
+
+    .bar-col {
+      position: relative;
+      flex: 1;
+      max-width: 190px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 0;
+      z-index: 2;
+    }
+
+    .bar-stack-area {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column-reverse;
+      justify-content: flex-start;
+      gap: 4px;
+      padding: 6px;
+      border-radius: 18px;
+      border: 4px solid transparent;
+      transition: border-color 0.4s ease, box-shadow 0.4s ease;
+    }
+
+    .bar-stack-area.winner {
+      border-color: var(--gold);
+      box-shadow: 0 0 34px rgba(255, 213, 79, 0.45);
+      background: rgba(255, 213, 79, 0.06);
+    }
+
+    .bar-seg {
+      width: 100%;
+      height: calc((100% - 36px) / 10);
+      border-radius: 8px;
+      animation: segRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .bar-seg.apple {
+      background: linear-gradient(135deg, #FF6675, var(--apple-main) 60%, var(--apple-dark));
+      border: 2px solid #FFFFFF;
+    }
+    body.light-theme .bar-seg.apple {
+      border-color: #141A1F;
+    }
+
+    .bar-seg.watermelon {
+      background: linear-gradient(135deg, #42F595, var(--melon-main) 60%, var(--melon-stripe));
+      border: 2px solid #FFFFFF;
+    }
+    body.light-theme .bar-seg.watermelon {
+      border-color: #141A1F;
+    }
+
+    @keyframes segRise {
+      0% { transform: scaleY(0.1); opacity: 0; }
+      100% { transform: scaleY(1); opacity: 1; }
+    }
+
+    .bar-num-badge {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(2.1rem, 4.4vw, 3.2rem);
+      font-weight: 900;
+      line-height: 1;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .bar-num-badge.show { opacity: 1; }
+    .bar-num-badge.apple { color: var(--apple-main); bottom: calc(50% + 12px); }
+    .bar-num-badge.watermelon { color: var(--melon-main); bottom: calc(100% + 6px); }
+
+    .crown-top {
+      font-size: 1.9rem;
+      line-height: 1;
+      animation: crownBob 1.6s ease-in-out infinite;
+    }
+
+    .bar-footer {
+      height: 72px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: clamp(1.25rem, 2.5vw, 1.7rem);
+      font-weight: 900;
+      padding-top: 8px;
+    }
+
+    .chart-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(18px, 6vw, 72px);
+      width: 100%;
+    }
+
+    .btn-dwell-host {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-width: clamp(190px, 28vw, 290px);
+      min-height: 76px;
+      padding: 14px 28px;
+      border-radius: 26px;
+      border: 5px solid var(--text);
+      background: var(--surface-elev);
+      color: var(--text);
+      font-size: clamp(1.4rem, 2.8vw, 1.9rem);
+      font-weight: 900;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-dwell-host.primary {
+      background: var(--ok);
+      color: var(--ok-ink);
+      border-color: var(--ok);
+    }
+
+    .btn-dwell-host.switch-focus {
+      box-shadow: 0 0 0 6px var(--gold);
+      transform: scale(1.04);
+    }
+
+    .btn-dwell-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0;
+      background: rgba(0, 0, 0, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-dwell-fill {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 10px;
+      width: 0%;
+      background: var(--gold);
+    }
+
+    /* 教師設定抽屜 */
+    .settings-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: flex-end;
+      z-index: 120;
+    }
+    .settings-backdrop.open { display: flex; }
+
+    .settings-drawer {
+      width: min(460px, 94vw);
+      height: 100%;
+      overflow-y: auto;
+      background: var(--surface);
+      color: var(--text);
+      border-left: 3px solid var(--border);
+      padding: 20px 22px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .drawer-head h2 { margin: 0; font-size: 1.35rem; font-weight: 900; }
+
+    .s-block {
+      background: var(--surface-elev);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .s-title {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .seg-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .seg-btn {
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--ok);
+      color: var(--ok-ink);
+      border-color: var(--ok);
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      height: 10px;
+      accent-color: var(--ok);
+      cursor: pointer;
+    }
+
+    .voice-select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    /* 螢幕閱讀器隱藏播報區 */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    /* 減少動態效果無障礙設定 */
+    @media (prefers-reduced-motion: reduce) {
+      .fruit-sprite, .fruit-halo, .giant-action-btn, .celebrate-icon, .crown-top {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="subtle-awning" aria-hidden="true"></div>
+  <canvas id="celebrationCanvas" aria-hidden="true"></canvas>
+
+  <!-- 極小不干擾右上角控制鈕 -->
+  <div class="corner-controls">
+    <button id="btnReplayVoice" class="corner-btn" title="重播旁白" aria-label="重播旁白">🔊</button>
+    <button id="btnOpenSettings" class="corner-btn" title="教師設定" aria-label="教師設定">⚙️</button>
+  </div>
+
+  <!-- 主遊戲結構 -->
+  <div id="app">
+    <main id="mainStage" class="main-stage"></main>
+    <footer id="bottomShelf" class="bottom-shelf hidden">
+      <div id="crateBar" class="crate-bar"></div>
+      <div id="shelfCounter" class="shelf-counter">1 / 5</div>
+      <button id="switchBarBtn" class="switch-bar-btn" type="button">按掣收集</button>
+    </footer>
+  </div>
+
+  <div id="liveAnnounce" class="sr-only" aria-live="polite"></div>
+
+  <!-- 教師設定抽屜 -->
+  <div id="settingsBackdrop" class="settings-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-drawer">
+      <div class="drawer-head">
+        <h2 id="settingsTitle">⚙️ 教師設定</h2>
+        <button id="btnCloseSettings" class="seg-btn">✕ 關閉</button>
+      </div>
+
+      <div class="s-block">
+        <div class="s-title">輸入模式</div>
+        <div class="seg-row">
+          <button class="seg-btn" data-input="dwell">👁️ 眼動儀注視</button>
+          <button class="seg-btn" data-input="switch">⌨️ 拍掣模式</button>
+          <button class="seg-btn" data-input="touch">👆 直接觸控</button>
+        </div>
+        <div class="seg-row" id="switchFullRow">
+          <button class="seg-btn" id="btnToggleFullSwitch">全畫面皆可拍掣：開</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-title">
+          <span>注視停留時間 (0.1 – 1.0 秒)</span>
+          <span id="dwellReadout" style="color:var(--ok);">0.5 秒</span>
+        </div>
+        <div class="slider-row">
+          <span>0.1s</span>
+          <input id="dwellSlider" type="range" min="0.1" max="1.0" step="0.1" value="0.5" />
+          <span>1.0s</span>
+        </div>
+        <div class="seg-row">
+          <button class="seg-btn" data-dwell="0.1">0.1s</button>
+          <button class="seg-btn" data-dwell="0.3">0.3s</button>
+          <button class="seg-btn" data-dwell="0.5">0.5s</button>
+          <button class="seg-btn" data-dwell="0.7">0.7s</button>
+          <button class="seg-btn" data-dwell="1.0">1.0s</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-title">防誤觸冷卻時間 (Cooldown)</div>
+        <div class="seg-row">
+          <button class="seg-btn" data-cooldown="0.6">0.6s</button>
+          <button class="seg-btn" data-cooldown="1.0">1.0s</button>
+          <button class="seg-btn" data-cooldown="1.5">1.5s</button>
+          <button class="seg-btn" data-cooldown="2.0">2.0s</button>
+        </div>
+        <div class="seg-row">
+          <button class="seg-btn" id="btnToggleGazeLeave">移開眼神再注視才觸發：關</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-title">廣東話語音與音效</div>
+        <div class="seg-row">
+          <button class="seg-btn" id="btnToggleVoice">旁白語音：開</button>
+          <button class="seg-btn" id="btnToggleSfx">柔和音效：開</button>
+        </div>
+        <select id="voiceSelect" class="voice-select" aria-label="選擇語音"></select>
+        <div class="s-title" style="font-size:0.88rem;">
+          <span>語速</span>
+          <span id="rateReadout">0.9</span>
+        </div>
+        <div class="slider-row">
+          <span>0.6</span>
+          <input id="rateSlider" type="range" min="0.6" max="1.2" step="0.05" value="0.9" />
+          <span>1.2</span>
+        </div>
+        <button id="btnTestVoice" class="seg-btn">測試廣東話旁白</button>
+      </div>
+
+      <div class="s-block">
+        <div class="s-title">外觀與課堂顯示</div>
+        <div class="seg-row">
+          <button class="seg-btn" data-theme="dark">護眼深黑高對比</button>
+          <button class="seg-btn" data-theme="light">明亮超市高對比</button>
+        </div>
+        <div class="seg-row">
+          <button class="seg-btn" id="btnToggleAutoNext">執好曬後自動進入下一步：開</button>
+          <button class="seg-btn" id="btnToggleCounter">顯示下方數量文字：開</button>
+          <button class="seg-btn" id="btnToggleFruitName">顯示物品名稱大字：關</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-title">教師快速跳關</div>
+        <div class="seg-row">
+          <button class="seg-btn" data-jump="start">回到開始</button>
+          <button class="seg-btn" data-jump="apples">收蘋果 (5)</button>
+          <button class="seg-btn" data-jump="watermelons">收西瓜 (10)</button>
+          <button class="seg-btn" data-jump="chart">蘋果西瓜統計圖</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       設定儲存與全域狀態
+       ===================================================================== */
+    const STORAGE_KEY = 'supermarket_fruit_stats_v1';
+
+    const ORDINALS = [
+      '', '第一個', '第二個', '第三個', '第四個', '第五個',
+      '第六個', '第七個', '第八個', '第九個', '第十個'
+    ];
+
+    const state = {
+      // 教師設定（自動持久化）
+      inputMode: 'dwell',          // 'dwell' | 'switch' | 'touch'
+      dwellSec: 0.5,               // 0.1 - 1.0
+      cooldownSec: 1.0,            // 0.6 | 1.0 | 1.5 | 2.0
+      requireGazeLeave: false,
+      fullScreenSwitch: true,
+      voiceOn: true,
+      sfxOn: true,
+      voiceURI: '',
+      speechRate: 0.9,
+      theme: 'dark',               // 'dark' | 'light'
+      autoAdvance: true,
+      showCounterText: true,
+      showFruitName: false,
+
+      // 遊戲進度
+      phase: 'start',              // 'start' | 'apples' | 'apple_done' | 'watermelons' | 'melon_done' | 'chart'
+      packedCount: 0,
+      targetCount: 5,
+      lastPrompt: '',
+      cooldownUntil: 0,
+      isAnimating: false,
+      needsLeaveBeforeDwell: false,
+      settingsOpen: false,
+      chartFocusIndex: 0           // 拍掣模式統計圖焦點（0=再讀一次, 1=再玩一次）
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved) Object.assign(state, saved);
+    } catch (e) {}
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          inputMode: state.inputMode,
+          dwellSec: state.dwellSec,
+          cooldownSec: state.cooldownSec,
+          requireGazeLeave: state.requireGazeLeave,
+          fullScreenSwitch: state.fullScreenSwitch,
+          voiceOn: state.voiceOn,
+          sfxOn: state.sfxOn,
+          voiceURI: state.voiceURI,
+          speechRate: state.speechRate,
+          theme: state.theme,
+          autoAdvance: state.autoAdvance,
+          showCounterText: state.showCounterText,
+          showFruitName: state.showFruitName
+        }));
+      } catch (e) {}
+    }
+
+    function applyTheme() {
+      document.body.classList.toggle('light-theme', state.theme === 'light');
+    }
+
+    /* =====================================================================
+       自訂高對比 SVG 圖案（零外部圖片）
+       ===================================================================== */
+    function svgApple(size = '100%') {
+      const w = size === '100%' ? '100%' : size;
+      return `
+        <svg viewBox="0 0 200 200" width="${w}" height="${w}" aria-hidden="true">
+          <defs>
+            <radialGradient id="appleGrad" cx="35%" cy="32%" r="68%">
+              <stop offset="0%" stop-color="#FF7A88"/>
+              <stop offset="48%" stop-color="#FF3B4E"/>
+              <stop offset="100%" stop-color="#B0001A"/>
+            </radialGradient>
+          </defs>
+          <!-- 果蒂 -->
+          <path d="M100 50 C100 32, 108 18, 120 14" fill="none" stroke="#6B3E26" stroke-width="11" stroke-linecap="round"/>
+          <!-- 翠綠葉片 -->
+          <path d="M103 44 C118 22, 148 20, 158 34 C144 52, 118 54, 103 44 Z" fill="#2EE86C" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round"/>
+          <!-- 蘋果本體 -->
+          <path d="M100 56 C76 38, 34 50, 30 98 C26 146, 58 182, 86 178 C95 177, 98 171, 100 171 C102 171, 105 177, 114 178 C142 182, 174 146, 170 98 C166 50, 124 38, 100 56 Z"
+            fill="url(#appleGrad)" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+          <!-- 光澤反光 -->
+          <ellipse cx="66" cy="92" rx="14" ry="26" transform="rotate(18 66 92)" fill="#FFFFFF" opacity="0.32"/>
+        </svg>`;
+    }
+
+    function svgWatermelon(size = '100%') {
+      const w = size === '100%' ? '100%' : size;
+      return `
+        <svg viewBox="0 0 200 200" width="${w}" height="${w}" aria-hidden="true">
+          <defs>
+            <radialGradient id="melonGrad" cx="36%" cy="30%" r="72%">
+              <stop offset="0%" stop-color="#3AF58E"/>
+              <stop offset="55%" stop-color="#00D166"/>
+              <stop offset="100%" stop-color="#007A3B"/>
+            </radialGradient>
+            <clipPath id="melonClip">
+              <circle cx="100" cy="106" r="72"/>
+            </clipPath>
+          </defs>
+          <!-- 捲曲瓜藤 -->
+          <path d="M100 34 C98 18, 112 10, 120 18 C126 24, 118 32, 110 26" fill="none" stroke="#00D166" stroke-width="8" stroke-linecap="round"/>
+          <!-- 西瓜圓體 -->
+          <circle cx="100" cy="106" r="72" fill="url(#melonGrad)"/>
+          <!-- 深綠直紋 -->
+          <g clip-path="url(#melonClip)" fill="none" stroke="#005A2B" stroke-width="11" stroke-linecap="round">
+            <path d="M52 28 Q34 106 52 184"/>
+            <path d="M76 26 Q62 106 76 186"/>
+            <path d="M100 24 Q100 106 100 188"/>
+            <path d="M124 26 Q138 106 124 186"/>
+            <path d="M148 28 Q166 106 148 184"/>
+          </g>
+          <!-- 高對比外亮邊 -->
+          <circle cx="100" cy="106" r="72" fill="none" stroke="#FFFFFF" stroke-width="8"/>
+          <!-- 光澤 -->
+          <ellipse cx="68" cy="74" rx="12" ry="20" transform="rotate(28 68 74)" fill="#FFFFFF" opacity="0.28"/>
+        </svg>`;
+    }
+
+    /* =====================================================================
+       Web Audio API 柔和五聲音階音效與慶祝旋律
+       ===================================================================== */
+    let audioCtx = null;
+
+    function unlockAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playTone(freq, dur = 0.22, vol = 0.14, delay = 0) {
+      if (!state.sfxOn || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+      } catch (e) {}
+    }
+
+    function sfxPack(count) {
+      // 上行五聲音階（越數越高，充滿正向回饋）
+      const penta = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00];
+      playTone(penta[Math.min(count - 1, penta.length - 1)] || 523.25, 0.26, 0.15, 0);
+    }
+
+    function sfxCelebrate() {
+      playTone(523.25, 0.2, 0.14, 0.00);
+      playTone(659.25, 0.2, 0.14, 0.10);
+      playTone(783.99, 0.24, 0.15, 0.20);
+      playTone(1046.50, 0.45, 0.15, 0.32);
+    }
+
+    /* =====================================================================
+       Web Speech API 廣東話優先語音系統
+       ===================================================================== */
+    let availableVoices = [];
+
+    function populateVoices() {
+      if (!('speechSynthesis' in window)) return;
+      availableVoices = window.speechSynthesis.getVoices();
+      const sel = document.getElementById('voiceSelect');
+      sel.innerHTML = '';
+
+      const zhVoices = availableVoices.filter(v => /zh|yue|hk|cantonese/i.test(v.lang + ' ' + v.name));
+      const list = zhVoices.length ? zhVoices : availableVoices;
+
+      list.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.voiceURI;
+        opt.textContent = `${v.name} (${v.lang})`;
+        sel.appendChild(opt);
+      });
+
+      // 自動優先廣東話 zh-HK
+      if (!state.voiceURI || !availableVoices.some(v => v.voiceURI === state.voiceURI)) {
+        const preferred =
+          availableVoices.find(v => v.lang.toLowerCase() === 'zh-hk') ||
+          availableVoices.find(v => /hk|cantonese|sin-ji|yue/i.test(v.lang + ' ' + v.name)) ||
+          availableVoices.find(v => v.lang.toLowerCase() === 'zh-tw') ||
+          availableVoices.find(v => v.lang.toLowerCase().startsWith('zh'));
+        if (preferred) state.voiceURI = preferred.voiceURI;
+      }
+      if (state.voiceURI) sel.value = state.voiceURI;
+    }
+
+    if ('speechSynthesis' in window) {
+      populateVoices();
+      window.speechSynthesis.onvoiceschanged = populateVoices;
+    }
+
+    function speak(text, onEndCallback = null) {
+      state.lastPrompt = text;
+      document.getElementById('liveAnnounce').textContent = text;
+
+      if (!state.voiceOn || !('speechSynthesis' in window)) {
+        if (onEndCallback) setTimeout(onEndCallback, 900);
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const chosen = availableVoices.find(v => v.voiceURI === state.voiceURI);
+        if (chosen) {
+          u.voice = chosen;
+          u.lang = chosen.lang;
+        } else {
+          u.lang = 'zh-HK';
+        }
+        u.rate = Number(state.speechRate) || 0.9;
+        u.pitch = 1.04;
+        if (onEndCallback) {
+          let called = false;
+          const finish = () => {
+            if (!called) { called = true; onEndCallback(); }
+          };
+          u.onend = finish;
+          u.onerror = finish;
+          // 保底計時器，避免部分瀏覽器不觸發 onend
+          setTimeout(finish, Math.max(2200, text.length * 360));
+        }
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        if (onEndCallback) setTimeout(onEndCallback, 1200);
+      }
+    }
+
+    /* =====================================================================
+       慶祝星光／彩帶粒子效果
+       ===================================================================== */
+    function launchConfetti() {
+      const canvas = document.getElementById('celebrationCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ['#FFD54F', '#FF3B4E', '#00D166', '#FFFFFF', '#00E676'];
+      const parts = Array.from({ length: 68 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 160,
+        vx: (Math.random() - 0.5) * 3.8,
+        vy: 2.8 + Math.random() * 4.2,
+        s: 9 + Math.random() * 13,
+        c: colors[Math.floor(Math.random() * colors.length)],
+        r: Math.random() * Math.PI
+      }));
+      let tick = 0;
+      const loop = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        parts.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.r += 0.06;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.r);
+          ctx.fillStyle = p.c;
+          ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6);
+          ctx.restore();
+        });
+        tick++;
+        if (tick < 155) requestAnimationFrame(loop);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      };
+      loop();
+    }
+
+    /* =====================================================================
+       眼動儀注視引擎（精準 requestAnimationFrame，支援 0.1–1.0s）
+       ===================================================================== */
+    let activeDwellEl = null;
+    let dwellRaf = null;
+    let dwellStartTime = 0;
+    const RING_R = 104;
+    const RING_C = 2 * Math.PI * RING_R;
+
+    function cancelAllDwell() {
+      if (dwellRaf) { cancelAnimationFrame(dwellRaf); dwellRaf = null; }
+      if (activeDwellEl) {
+        activeDwellEl.classList.remove('dwelling');
+        const fg = activeDwellEl.querySelector('.dwell-ring-fg');
+        const fill = activeDwellEl.querySelector('.btn-dwell-fill');
+        if (fg) fg.style.strokeDashoffset = String(RING_C);
+        if (fill) fill.style.width = '0%';
+        activeDwellEl = null;
+      }
+    }
+
+    function startCooldown() {
+      state.cooldownUntil = Date.now() + Math.round(state.cooldownSec * 1000);
+    }
+
+    function canActivate() {
+      return !state.settingsOpen && !state.isAnimating && Date.now() >= state.cooldownUntil;
+    }
+
+    function bindDwell(el, onTrigger, isFruit = false) {
+      const fire = () => {
+        unlockAudio();
+        if (!canActivate()) return;
+        cancelAllDwell();
+        startCooldown();
+        if (state.requireGazeLeave) state.needsLeaveBeforeDwell = true;
+        onTrigger();
+      };
+
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fire();
+      });
+
+      el.addEventListener('pointerenter', () => {
+        if (state.inputMode !== 'dwell' || state.settingsOpen || state.isAnimating) return;
+        if (state.requireGazeLeave && state.needsLeaveBeforeDwell) return;
+        if (Date.now() < state.cooldownUntil) return;
+
+        cancelAllDwell();
+        activeDwellEl = el;
+        el.classList.add('dwelling');
+        dwellStartTime = performance.now();
+        const durMs = Math.max(100, Math.round(Number(state.dwellSec) * 1000));
+        const fg = el.querySelector('.dwell-ring-fg');
+        const fill = el.querySelector('.btn-dwell-fill');
+
+        const step = (now) => {
+          if (activeDwellEl !== el || state.settingsOpen || state.isAnimating) {
+            cancelAllDwell();
+            return;
+          }
+          const progress = Math.min(1, (now - dwellStartTime) / durMs);
+          if (isFruit && fg) fg.style.strokeDashoffset = String(RING_C * (1 - progress));
+          if (!isFruit && fill) fill.style.width = `${progress * 100}%`;
+          if (progress >= 1) fire();
+          else dwellRaf = requestAnimationFrame(step);
+        };
+        dwellRaf = requestAnimationFrame(step);
+      });
+
+      el.addEventListener('pointerleave', () => {
+        state.needsLeaveBeforeDwell = false;
+        if (activeDwellEl === el) cancelAllDwell();
+      });
+    }
+
+    /* =====================================================================
+       畫面渲染與遊戲流程
+       ===================================================================== */
+    const mainStage = document.getElementById('mainStage');
+    const bottomShelf = document.getElementById('bottomShelf');
+    const crateBar = document.getElementById('crateBar');
+    const shelfCounter = document.getElementById('shelfCounter');
+    const switchBarBtn = document.getElementById('switchBarBtn');
+
+    function renderCrate(type, packed, total) {
+      crateBar.innerHTML = '';
+      for (let i = 1; i <= total; i++) {
+        const slot = document.createElement('div');
+        const isFilled = i <= packed;
+        slot.className = 'crate-slot' + (isFilled ? ' filled' : (i === packed + 1 ? ' next-hint' : ''));
+        if (isFilled) {
+          slot.innerHTML = type === 'apple' ? svgApple('82%') : svgWatermelon('84%');
+        }
+        crateBar.appendChild(slot);
+      }
+      shelfCounter.style.display = state.showCounterText ? 'block' : 'none';
+      const displayNum = Math.min(packed + 1, total);
+      shelfCounter.textContent = `${displayNum} / ${total}`;
+      switchBarBtn.classList.toggle('show', state.inputMode === 'switch' && (state.phase === 'apples' || state.phase === 'watermelons'));
+    }
+
+    function showStartScreen() {
+      cancelAllDwell();
+      state.phase = 'start';
+      state.isAnimating = false;
+      bottomShelf.classList.add('hidden');
+      mainStage.innerHTML = '';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'start-wrap';
+      wrap.innerHTML = `<h1 class="start-title">超級市場收水果</h1>`;
+
+      const startBtn = document.createElement('button');
+      startBtn.className = 'giant-action-btn btn-dwell-host';
+      startBtn.type = 'button';
+      startBtn.innerHTML = `<span>開始</span><div class="btn-dwell-svg"><div class="btn-dwell-fill"></div></div>`;
+      bindDwell(startBtn, () => startApplesPhase(), false);
+
+      wrap.appendChild(startBtn);
+      mainStage.appendChild(wrap);
+    }
+
+    function startApplesPhase() {
+      cancelAllDwell();
+      state.phase = 'apples';
+      state.packedCount = 0;
+      state.targetCount = 5;
+      state.isAnimating = false;
+      bottomShelf.classList.remove('hidden');
+      renderSingleFruitStage('apple');
+      speak('我哋依家要收好5個蘋果，幫我收第一個。');
+    }
+
+    function startWatermelonsPhase() {
+      cancelAllDwell();
+      state.phase = 'watermelons';
+      state.packedCount = 0;
+      state.targetCount = 10;
+      state.isAnimating = false;
+      bottomShelf.classList.remove('hidden');
+      renderSingleFruitStage('watermelon');
+      speak('我哋依家要收好10個西瓜，幫我收第一個。');
+    }
+
+    function renderSingleFruitStage(type) {
+      mainStage.innerHTML = '';
+      renderCrate(type, state.packedCount, state.targetCount);
+
+      const btn = document.createElement('button');
+      btn.className = 'fruit-target';
+      btn.type = 'button';
+      btn.setAttribute('aria-label', type === 'apple' ? '收集蘋果' : '收集西瓜');
+      btn.innerHTML = `
+        <div class="fruit-halo ${type}"></div>
+        <svg class="dwell-ring-svg" viewBox="0 0 240 240" aria-hidden="true">
+          <circle class="dwell-ring-bg" cx="120" cy="120" r="${RING_R}"></circle>
+          <circle class="dwell-ring-fg" cx="120" cy="120" r="${RING_R}"
+            stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"></circle>
+        </svg>
+        <div id="activeSprite" class="fruit-sprite entering">
+          ${type === 'apple' ? svgApple('100%') : svgWatermelon('100%')}
+        </div>
+      `;
+
+      bindDwell(btn, () => packCurrentFruit(type), true);
+      mainStage.appendChild(btn);
+
+      if (state.showFruitName) {
+        const lbl = document.createElement('div');
+        lbl.className = 'optional-fruit-label';
+        lbl.style.color = type === 'apple' ? 'var(--apple-main)' : 'var(--melon-main)';
+        lbl.textContent = type === 'apple' ? '蘋果' : '西瓜';
+        mainStage.appendChild(lbl);
+      }
+    }
+
+    function packCurrentFruit(type) {
+      if (state.isAnimating) return;
+      state.isAnimating = true;
+      state.packedCount++;
+      sfxPack(state.packedCount);
+
+      const sprite = document.getElementById('activeSprite');
+      if (sprite) {
+        sprite.classList.remove('entering');
+        sprite.classList.add('packing');
+      }
+
+      setTimeout(() => {
+        renderCrate(type, state.packedCount, state.targetCount);
+
+        if (state.packedCount >= state.targetCount) {
+          showCelebration(type);
+        } else {
+          state.isAnimating = false;
+          renderSingleFruitStage(type);
+          const nextOrd = ORDINALS[state.packedCount + 1] || `第${state.packedCount + 1}個`;
+          speak(nextOrd);
+        }
+      }, 420);
+    }
+
+    function showCelebration(type) {
+      cancelAllDwell();
+      state.phase = type === 'apple' ? 'apple_done' : 'melon_done';
+      state.isAnimating = false;
+      mainStage.innerHTML = '';
+      switchBarBtn.classList.remove('show');
+      sfxCelebrate();
+      launchConfetti();
+
+      const wrap = document.createElement('div');
+      wrap.className = 'celebrate-wrap';
+      wrap.innerHTML = `
+        <div class="celebrate-icon">🌟</div>
+        <div class="celebrate-text">執好曬啦！好叻啊呀！</div>
+      `;
+
+      const goNext = () => {
+        if (type === 'apple') startWatermelonsPhase();
+        else showChartPhase();
+      };
+
+      if (!state.autoAdvance) {
+        const contBtn = document.createElement('button');
+        contBtn.className = 'btn-dwell-host primary';
+        contBtn.type = 'button';
+        contBtn.innerHTML = `<span>繼續 ▶</span><div class="btn-dwell-svg"><div class="btn-dwell-fill"></div></div>`;
+        bindDwell(contBtn, goNext, false);
+        wrap.appendChild(contBtn);
+      }
+
+      mainStage.appendChild(wrap);
+
+      speak('執好曬啦！好叻啊呀！', () => {
+        if (state.autoAdvance && (state.phase === 'apple_done' || state.phase === 'melon_done')) {
+          setTimeout(() => {
+            if (state.phase === 'apple_done') startWatermelonsPhase();
+            else if (state.phase === 'melon_done') showChartPhase();
+          }, 1500);
+        }
+      });
+    }
+
+    /* =====================================================================
+       第三階段：蘋果 (5) vs 西瓜 (10) 比較統計圖
+       ===================================================================== */
+    let chartTimers = [];
+
+    function clearChartTimers() {
+      chartTimers.forEach(t => clearTimeout(t));
+      chartTimers = [];
+    }
+
+    function showChartPhase() {
+      clearChartTimers();
+      cancelAllDwell();
+      state.phase = 'chart';
+      state.isAnimating = false;
+      state.chartFocusIndex = 0;
+      bottomShelf.classList.add('hidden');
+      mainStage.innerHTML = '';
+
+      const stage = document.createElement('div');
+      stage.className = 'chart-stage';
+
+      const card = document.createElement('div');
+      card.className = 'chart-card';
+      card.innerHTML = `
+        <div class="chart-y-axis">
+          <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+          <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
+        </div>
+        <div class="chart-plot">
+          <div class="level-5-line"></div>
+          <div class="bar-col">
+            <div id="appleStack" class="bar-stack-area">
+              <div id="appleBadge" class="bar-num-badge apple">5</div>
+            </div>
+            <div class="bar-footer">
+              ${svgApple(38)}
+              <span style="color:var(--apple-main);">蘋果</span>
+            </div>
+          </div>
+          <div class="bar-col">
+            <div id="melonStack" class="bar-stack-area">
+              <div id="melonBadge" class="bar-num-badge watermelon">
+                <span class="crown-top">👑</span>
+                <span>10</span>
+              </div>
+            </div>
+            <div class="bar-footer">
+              ${svgWatermelon(38)}
+              <span style="color:var(--melon-main);">西瓜</span>
+            </div>
+          </div>
+        </div>
+      `;
+      stage.appendChild(card);
+
+      const actions = document.createElement('div');
+      actions.className = 'chart-actions';
+
+      const replayBtn = document.createElement('button');
+      replayBtn.id = 'btnChartReplay';
+      replayBtn.className = 'btn-dwell-host primary';
+      replayBtn.type = 'button';
+      replayBtn.innerHTML = `<span>🔊 再讀一次</span><div class="btn-dwell-svg"><div class="btn-dwell-fill"></div></div>`;
+      bindDwell(replayBtn, () => {
+        playChartVoiceAndHighlight();
+      }, false);
+
+      const restartBtn = document.createElement('button');
+      restartBtn.id = 'btnChartRestart';
+      restartBtn.className = 'btn-dwell-host';
+      restartBtn.type = 'button';
+      restartBtn.innerHTML = `<span>🔄 再玩一次</span><div class="btn-dwell-svg"><div class="btn-dwell-fill"></div></div>`;
+      bindDwell(restartBtn, () => {
+        startApplesPhase();
+      }, false);
+
+      actions.appendChild(replayBtn);
+      actions.appendChild(restartBtn);
+      stage.appendChild(actions);
+      mainStage.appendChild(stage);
+
+      animateChartBuild();
+    }
+
+    function animateChartBuild() {
+      clearChartTimers();
+      const appleStack = document.getElementById('appleStack');
+      const melonStack = document.getElementById('melonStack');
+      if (!appleStack || !melonStack) return;
+
+      // 清空既有積木
+      appleStack.querySelectorAll('.bar-seg').forEach(el => el.remove());
+      melonStack.querySelectorAll('.bar-seg').forEach(el => el.remove());
+      melonStack.classList.remove('winner');
+      document.getElementById('appleBadge').classList.remove('show');
+      document.getElementById('melonBadge').classList.remove('show');
+
+      for (let i = 1; i <= 10; i++) {
+        chartTimers.push(setTimeout(() => {
+          if (i <= 5) {
+            const segA = document.createElement('div');
+            segA.className = 'bar-seg apple';
+            appleStack.appendChild(segA);
+          }
+          const segM = document.createElement('div');
+          segM.className = 'bar-seg watermelon';
+          melonStack.appendChild(segM);
+
+          if (i === 10) {
+            playChartVoiceAndHighlight();
+          }
+        }, i * 145));
+      }
+    }
+
+    function playChartVoiceAndHighlight() {
+      const melonStack = document.getElementById('melonStack');
+      const appleBadge = document.getElementById('appleBadge');
+      const melonBadge = document.getElementById('melonBadge');
+      if (melonStack) melonStack.classList.add('winner');
+      if (appleBadge) appleBadge.classList.add('show');
+      if (melonBadge) melonBadge.classList.add('show');
+      sfxCelebrate();
+      speak('蘋果有5個，西瓜有10個，西瓜數量比較多！');
+    }
+
+    /* =====================================================================
+       拍掣模式（Switch Space / Enter / 全畫面大按掣）
+       ===================================================================== */
+    function handleSwitchPress() {
+      if (state.settingsOpen) return;
+      unlockAudio();
+      if (state.phase === 'start') {
+        startApplesPhase();
+      } else if (state.phase === 'apples') {
+        if (canActivate()) { startCooldown(); packCurrentFruit('apple'); }
+      } else if (state.phase === 'watermelons') {
+        if (canActivate()) { startCooldown(); packCurrentFruit('watermelon'); }
+      } else if (state.phase === 'apple_done') {
+        startWatermelonsPhase();
+      } else if (state.phase === 'melon_done') {
+        showChartPhase();
+      } else if (state.phase === 'chart') {
+        playChartVoiceAndHighlight();
+      }
+    }
+
+    switchBarBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleSwitchPress();
+    });
+
+    mainStage.addEventListener('click', (e) => {
+      if (state.inputMode === 'switch' && state.fullScreenSwitch) {
+        if (e.target.closest('button')) return;
+        handleSwitchPress();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.settingsOpen) {
+        closeSettings();
+        return;
+      }
+      if (e.key === ' ' || e.key === 'Enter') {
+        if (state.settingsOpen) return;
+        e.preventDefault();
+        handleSwitchPress();
+      }
+    });
+
+    /* =====================================================================
+       教師設定抽屜事件與 UI 同步
+       ===================================================================== */
+    const settingsBackdrop = document.getElementById('settingsBackdrop');
+
+    function syncSettingsUI() {
+      document.querySelectorAll('[data-input]').forEach(b => b.classList.toggle('active', b.dataset.input === state.inputMode));
+      document.querySelectorAll('[data-dwell]').forEach(b => b.classList.toggle('active', Math.abs(Number(b.dataset.dwell) - Number(state.dwellSec)) < 0.01));
+      document.getElementById('dwellSlider').value = Number(state.dwellSec).toFixed(1);
+      document.getElementById('dwellReadout').textContent = `${Number(state.dwellSec).toFixed(1)} 秒`;
+      document.querySelectorAll('[data-cooldown]').forEach(b => b.classList.toggle('active', Math.abs(Number(b.dataset.cooldown) - Number(state.cooldownSec)) < 0.01));
+      document.getElementById('btnToggleGazeLeave').textContent = `移開眼神再注視才觸發：${state.requireGazeLeave ? '開' : '關'}`;
+      document.getElementById('btnToggleGazeLeave').classList.toggle('active', state.requireGazeLeave);
+      document.getElementById('btnToggleFullSwitch').textContent = `全畫面皆可拍掣：${state.fullScreenSwitch ? '開' : '關'}`;
+      document.getElementById('btnToggleFullSwitch').classList.toggle('active', state.fullScreenSwitch);
+      document.getElementById('btnToggleVoice').textContent = `旁白語音：${state.voiceOn ? '開' : '關'}`;
+      document.getElementById('btnToggleVoice').classList.toggle('active', state.voiceOn);
+      document.getElementById('btnToggleSfx').textContent = `柔和音效：${state.sfxOn ? '開' : '關'}`;
+      document.getElementById('btnToggleSfx').classList.toggle('active', state.sfxOn);
+      document.getElementById('rateSlider').value = state.speechRate;
+      document.getElementById('rateReadout').textContent = Number(state.speechRate).toFixed(2);
+      document.querySelectorAll('[data-theme]').forEach(b => b.classList.toggle('active', b.dataset.theme === state.theme));
+      document.getElementById('btnToggleAutoNext').textContent = `執好曬後自動進入下一步：${state.autoAdvance ? '開' : '關'}`;
+      document.getElementById('btnToggleAutoNext').classList.toggle('active', state.autoAdvance);
+      document.getElementById('btnToggleCounter').textContent = `顯示下方數量文字：${state.showCounterText ? '開' : '關'}`;
+      document.getElementById('btnToggleCounter').classList.toggle('active', state.showCounterText);
+      document.getElementById('btnToggleFruitName').textContent = `顯示物品名稱大字：${state.showFruitName ? '開' : '關'}`;
+      document.getElementById('btnToggleFruitName').classList.toggle('active', state.showFruitName);
+      switchBarBtn.classList.toggle('show', state.inputMode === 'switch' && (state.phase === 'apples' || state.phase === 'watermelons'));
+    }
+
+    function openSettings() {
+      cancelAllDwell();
+      state.settingsOpen = true;
+      populateVoices();
+      syncSettingsUI();
+      settingsBackdrop.classList.add('open');
+    }
+
+    function closeSettings() {
+      state.settingsOpen = false;
+      settingsBackdrop.classList.remove('open');
+      applyTheme();
+      if (state.phase === 'apples') renderCrate('apple', state.packedCount, state.targetCount);
+      if (state.phase === 'watermelons') renderCrate('watermelon', state.packedCount, state.targetCount);
+    }
+
+    document.getElementById('btnOpenSettings').addEventListener('click', openSettings);
+    document.getElementById('btnCloseSettings').addEventListener('click', closeSettings);
+    document.getElementById('btnReplayVoice').addEventListener('click', () => {
+      unlockAudio();
+      if (state.lastPrompt) speak(state.lastPrompt);
+    });
+
+    document.querySelectorAll('[data-input]').forEach(b => b.addEventListener('click', () => {
+      state.inputMode = b.dataset.input;
+      saveSettings(); syncSettingsUI();
+    }));
+    document.getElementById('dwellSlider').addEventListener('input', (e) => {
+      state.dwellSec = Number(e.target.value);
+      saveSettings(); syncSettingsUI();
+    });
+    document.querySelectorAll('[data-dwell]').forEach(b => b.addEventListener('click', () => {
+      state.dwellSec = Number(b.dataset.dwell);
+      saveSettings(); syncSettingsUI();
+    }));
+    document.querySelectorAll('[data-cooldown]').forEach(b => b.addEventListener('click', () => {
+      state.cooldownSec = Number(b.dataset.cooldown);
+      saveSettings(); syncSettingsUI();
+    }));
+    document.getElementById('btnToggleGazeLeave').addEventListener('click', () => {
+      state.requireGazeLeave = !state.requireGazeLeave;
+      saveSettings(); syncSettingsUI();
+    });
+    document.getElementById('btnToggleFullSwitch').addEventListener('click', () => {
+      state.fullScreenSwitch = !state.fullScreenSwitch;
+      saveSettings(); syncSettingsUI();
+    });
+    document.getElementById('btnToggleVoice').addEventListener('click', () => {
+      state.voiceOn = !state.voiceOn;
+      saveSettings(); syncSettingsUI();
+    });
+    document.getElementById('btnToggleSfx').addEventListener('click', () => {
+      state.sfxOn = !state.sfxOn;
+      saveSettings(); syncSettingsUI();
+    });
+    document.getElementById('voiceSelect').addEventListener('change', (e) => {
+      state.voiceURI = e.target.value;
+      saveSettings();
+    });
+    document.getElementById('rateSlider').addEventListener('input', (e) => {
+      state.speechRate = Number(e.target.value);
+      saveSettings(); syncSettingsUI();
+    });
+    document.getElementById('btnTestVoice').addEventListener('click', () => {
+      unlockAudio();
+      speak('我哋依家要收好5個蘋果，幫我收第一個。');
+    });
+    document.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', () => {
+      state.theme = b.dataset.theme;
+      applyTheme(); saveSettings(); syncSettingsUI();
+    }));
+    document.getElementById('btnToggleAutoNext').addEventListener('click', () => {
+      state.autoAdvance = !state.autoAdvance;
+      saveSettings(); syncSettingsUI();
+    });
+    document.getElementById('btnToggleCounter').addEventListener('click', () => {
+      state.showCounterText = !state.showCounterText;
+      saveSettings(); syncSettingsUI();
+      if (state.phase === 'apples') renderCrate('apple', state.packedCount, state.targetCount);
+      if (state.phase === 'watermelons') renderCrate('watermelon', state.packedCount, state.targetCount);
+    });
+    document.getElementById('btnToggleFruitName').addEventListener('click', () => {
+      state.showFruitName = !state.showFruitName;
+      saveSettings(); syncSettingsUI();
+      if (state.phase === 'apples') renderSingleFruitStage('apple');
+      if (state.phase === 'watermelons') renderSingleFruitStage('watermelon');
+    });
+    document.querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => {
+      unlockAudio();
+      clearChartTimers();
+      closeSettings();
+      const target = b.dataset.jump;
+      if (target === 'start') showStartScreen();
+      else if (target === 'apples') startApplesPhase();
+      else if (target === 'watermelons') startWatermelonsPhase();
+      else if (target === 'chart') showChartPhase();
+    }));
+
+    // 啟動
+    applyTheme();
+    showStartScreen();
+  </script>
+</body>
+</html>
